@@ -1,0 +1,64 @@
+{
+  "guides": [
+    {
+      "name": "cobalt-blueprint-inspiration",
+      "tokens": {
+        "colors": {
+          "primary": "#0047AB",
+          "primary-deep": "#003380",
+          "accent": "#00FFFF",
+          "on-accent": "#1E3A8A",
+          "surface": "#0047AB",
+          "surface-panel": "rgba(0,51,128,0.9)",
+          "chalk": "rgba(255,255,255,0.9)",
+          "chalk-muted": "rgba(255,255,255,0.6)",
+          "chalk-faint": "rgba(255,255,255,0.3)",
+          "hairline": "rgba(255,255,255,0.2)",
+          "grid-major": "rgba(255,255,255,0.1)",
+          "grid-fine": "rgba(255,255,255,0.04)",
+          "success": "#4ADE80"
+        },
+        "typography": {
+          "display": {
+            "family": "\"Zilla Slab\", serif",
+            "size": "96px",
+            "url": ""
+          },
+          "headline": {
+            "family": "\"Zilla Slab\", serif",
+            "size": "60px",
+            "url": ""
+          },
+          "body": {
+            "family": "\"Inter\", sans-serif",
+            "size": "18px",
+            "url": ""
+          },
+          "label-mono": {
+            "family": "\"Space Mono\", monospace",
+            "size": "10px",
+            "url": ""
+          },
+          "button-mono": {
+            "family": "\"Space Mono\", monospace",
+            "size": "14px",
+            "url": ""
+          }
+        },
+        "spacing": {
+          "sm": "16px",
+          "md": "32px",
+          "lg": "64px",
+          "xl": "128px"
+        },
+        "radius": {
+          "none": "0px"
+        }
+      },
+      "designInstructions": "## Token Instructions\n\n- `primary` (#0047AB) → the cobalt gridded drafting-paper canvas; it is the brand surface\n- `primary-deep` (#003380) → backs the sidebar and frosted panels\n- `accent` (#00FFFF) → reserve cyan for active/selected/primary states and marching-ants only; never body text or passive decoration\n- `chalk` / `chalk-muted` / `chalk-faint` → stepped white ink: 90% primary text, 60% secondary, 30% annotations\n- `grid-major` (10%) / `grid-fine` (4%) → the 100px and 20px grid lines\n- `hairline` (20%) → rules, borders and measurement lines\n- `success` (#4ADE80) → status badges (ACTIVE/OPTIMAL) only; keep distinct from the cyan UI accent\n- `display` → Zilla Slab 700 with -0.05em tracking and a faint chalk text-shadow glow\n- `label-mono` / `button-mono` → Space Mono, UPPERCASE, 0.1em tracking for engineering annotations and buttons\n- `radius.none` (0px) → keep every corner strictly sharp; depth comes from glow + frosted panels, not rounding\n\n# Cobalt Blueprint — \"WanderSketch Tech\"\n\n> Design spec — version alpha. Source: static HTML (`cobalt-blueprint.html`); tokens read from `:root` and component CSS. Fictional CAD/sketching brand; described factually.\n\n## Overview\n\nA **literal architectural blueprint**. The canvas is cobalt blue (`{colors.primary}` `#0047AB`) printed as drafting paper — layered grid backgrounds at 100px (major), 20px (fine) and a 5px dot grid. Everything is rendered in **white \"chalk\" ink** (`{colors.chalk}` `rgba(255,255,255,0.9)`) with one electric accent: **cyan** `{colors.accent}` `#00FFFF`, reserved for selections, CTAs, the animated \"marching ants\" selection borders and corner ticks. The interface is annotated like a CAD drawing — uppercase mono labels (`DIM_REF_240`, `SCALE 1:1.0`, `PROJ: ORTHOGRAPHIC`), measurement lines with end-ticks, dashed detail rectangles. Type mixes **Zilla Slab** slab-serif headings (with a faint chalk glow), **Inter** body, and **Space Mono** for the pervasive technical labels and buttons. Shapes are strictly **sharp (radius 0)**. Layout uses a fixed icon sidebar + main column with a floating bottom toolbar.\n\n## Colors\n\n**Brand.** Cobalt `{colors.primary}` `#0047AB` is the paper; `{colors.primary-deep}` `#003380` backs the sidebar and frosted panels. Cyan `{colors.accent}` `#00FFFF` is the single voltage — selection glow, primary button, marching ants, corner L-ticks, active nav. Discipline: cyan means \"active/selected/primary\"; never a passive decoration.\n\n**Chalk & grid.** Text steps from `{colors.chalk}` (90%) → `{colors.chalk-muted}` (60%) → `{colors.chalk-faint}` (30%, annotations). Grid lines use `{colors.grid-major}` (10%) and `{colors.grid-fine}` (4%); rules/borders use `{colors.hairline}` (20%).\n\n**Semantic.** Status badges use green `{colors.success}` `#4ADE80` (ACTIVE/OPTIMAL) outlined, distinct from the cyan UI accent.\n\n## Typography\n\n**Zilla Slab** for display/headlines (700, tight tracking, chalk text-shadow glow); **Inter** for body prose; **Space Mono** for all uppercase engineering labels, table cells and button text.\n\n| Token       | Family     | Size | Weight | Tracking | Usage                         |\n| ----------- | ---------- | ---- | ------ | -------- | ----------------------------- |\n| display     | Zilla Slab | 96px | 700    | -0.05em  | Hero h1 (\"Drafting the Future\")|\n| headline    | Zilla Slab | 60px | 700    | normal   | Section h2                    |\n| body        | Inter      | 18px | 400    | normal   | Body prose                    |\n| label-mono  | Space Mono | 10px | 400    | 0.1em    | Annotations, table, captions  |\n| button-mono | Space Mono | 14px | 700    | 0.1em    | Buttons (uppercase)           |\n\n## Layout\n\nBase 4px with a literal 20/100px grid rhythm. A 80px fixed **icon sidebar** (rotated-45 logo tile, vertical nav) sits left of a main column: hero (centered marching-ants panel with floating dashed \"detail sketches\"), a specs section (3 feature cards + a technical data table), an image/feature split, and a **floating sticky bottom toolbar**. Annotations and dashed reference rectangles float in negative space.\n\n## Elevation & Depth\n\nMostly flat and paper-like; depth comes from frosted blue panels (`backdrop-blur`), cyan glow shadows on primary actions/selected panels (`0 0 15–30px rgba(0,255,255,0.x)`), and large `shadow-2xl` under floating panels. Corner ticks and measurement lines imply technical layering rather than material shadow.\n\n## Shapes\n\nStrictly **sharp — radius 0** everywhere (`.swiss`-like). The geometric language is technical/orthographic: hairline borders, dashed rectangles, corner L-brackets (`technical-border`/`l-corner`), and tick-marked measurement lines.\n\n## Components\n\n- **button-primary** — solid cyan, blue-900 mono label, cyan glow, hover → white + scale.\n- **button-secondary** — transparent, white/30 border, hover → cyan border+text.\n- **panel** — frosted dark-blueprint, hairline border, cyan corner ticks.\n- **marching-ants** — animated dashed cyan border framing hero/selected media.\n- **measurement-line** — 1px rule with end-ticks for dimension callouts.\n- **data table** — mono, hairline rows, cyan-tinted hover, outlined green/cyan status pills.\n\n## Motion\n\nSubtle and mechanical: the **marching-ants** dashed borders march (`ants 5s linear`), status dots `animate-pulse`. Hovers swap colors/scale. (The source globally disables CSS transitions for capture, so durations above are the intended nominal values.)\n\n## Iconography\n\n**Tabler** line icons (`ti-binary`, `ti-ruler-2`, `ti-geometry`, `ti-vector-bezier`) — thin outline, cyan when active, chalk-muted at rest, sized ~24px.\n\n## Do's and Don'ts\n\n- **Do** keep the cobalt gridded paper canvas; it is the brand surface.\n- **Do** reserve cyan for active/selected/primary states and marching-ants only.\n- **Do** annotate with uppercase Space Mono labels, measurement lines and corner ticks.\n- **Do** keep every corner sharp (radius 0).\n- **Don't** round corners or add soft material shadows — depth is glow + frosted panels.\n- **Don't** use cyan for body text or passive decoration.\n- **Don't** mix in a warm accent; green is for status badges only.\n\n## Known Gaps\n\n- Values read from the static implementation's resolved `:root`. The source disables transitions globally, so motion timings are intended/nominal. Copy and imagery are sample content.\n",
+      "id": "style_82456f821095",
+      "created": "2026-06-26T12:13:50.835Z",
+      "modified": "2026-06-26T12:13:50.835Z"
+    }
+  ]
+}

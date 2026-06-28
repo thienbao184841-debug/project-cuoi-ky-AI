@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Phân Tích 18 Thuật Toán AI - Primordial Amazon</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0a1a12; color: #e0f0e8; line-height: 1.7; margin: 0; padding: 30px; }
+  h1 { color: #38bdf8; border-bottom: 2px solid #38bdf8; padding-bottom: 10px; }
+  h2 { color: #4ade80; margin-top: 40px; border-left: 4px solid #4ade80; padding-left: 12px; }
+  h3 { color: #fbbf24; margin-top: 30px; }
+  .chapter { background: #0d2818; border-radius: 12px; padding: 20px; margin: 20px 0; border: 1px solid #1a3a28; }
+  .algo-card { background: #0f1f18; border-radius: 8px; padding: 16px; margin: 16px 0; border-left: 4px solid #38bdf8; }
+  .code-ref { background: #0a0f0d; border-radius: 4px; padding: 2px 6px; color: #facc15; font-family: monospace; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 14px; }
+  th { background: #1a3a28; color: #4ade80; padding: 10px; text-align: left; }
+  td { padding: 8px 10px; border-bottom: 1px solid #1a2a20; }
+  tr:hover td { background: #0d2818; }
+  .line-ref { color: #6b7280; font-size: 12px; }
+  pre { background: #0a0f0d; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; border: 1px solid #1a2a20; }
+  .aspect { display: inline-block; background: #1a3a28; color: #4ade80; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin: 2px; }
+  .nav { position: sticky; top: 0; background: #0a1a12ee; padding: 10px; border-bottom: 1px solid #1a3a28; z-index: 100; }
+  .nav a { color: #38bdf8; text-decoration: none; margin: 0 10px; font-size: 13px; }
+  .nav a:hover { color: #4ade80; }
+  .map-box { background: #0a1a12; border: 1px solid #2a4a38; border-radius: 8px; padding: 12px; margin: 10px 0; }
+  .pseudo-box { background: #0a0f0d; border-left: 3px solid #fbbf24; padding: 10px 14px; margin: 10px 0; border-radius: 0 6px 6px 0; }
+  @media (max-width: 768px) { .nav a { margin: 0 5px; font-size: 11px; } }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <a href="#c1">Chặng 1</a> <a href="#c2">Chặng 2</a> <a href="#c3">Chặng 3</a>
+  <a href="#c4">Chặng 4</a> <a href="#c5">Chặng 5</a> <a href="#c6">Chặng 6</a>
+  <a href="#grid">Grid Values</a> <a href="#maps">Bản đồ</a>
+</div>
+
+<h1>🧬 Phân Tích 18 Thuật Toán AI — Primordial Amazon</h1>
+<p><em>Tài liệu mô tả chi tiết codebase: cách mỗi thuật toán vận hành, bản đồ mặc định, chi phí di chuyển, mã giả và đối chiếu.</em></p>
+<p>Code nguồn: <span class="code-ref">src/step_fn.ts</span> (1620 dòng — step-function engine chính), <span class="code-ref">src/game.ts</span> (458 dòng — generator engine + bản đồ), <span class="code-ref">src/App.tsx</span> (1398 dòng — UI render).</p>
+
+<!-- ============================================================ -->
+<!-- TỔNG QUAN KIẾN TRÚC -->
+<!-- ============================================================ -->
+<div class="chapter">
+<h2>🏗️ Kiến trúc tổng quan</h2>
+<p>Có <strong>2 engine thuật toán song song</strong> trong codebase:</p>
+<table>
+<tr><th>Engine</th><th>File</th><th>Cơ chế</th><th>Thuật toán</th></tr>
+<tr><td><strong>Generator-based</strong></td><td><span class="code-ref">game.ts</span></td><td>Dùng <code>function*</code> generator, mỗi <code>yield</code> trả về 1 step</td><td>BFS, DFS, IDS</td></tr>
+<tr><td><strong>Step-function based</strong></td><td><span class="code-ref">step_fn.ts</span></td><td>Dùng closure <code>createStepFn()</code> trả về 1 function, mỗi lần gọi = 1 bước</td><td>Tất cả 18 thuật toán</td></tr>
+</table>
+<p>UI dùng Pre-Compute Engine (<code>App.tsx:370-413</code>): chạy toàn bộ step function vào mảng <code>computedSteps[]</code> trước khi render (tối đa 5000 steps). Step 0 là initial state. User dùng nút LÙI/TIẾN hoặc AUTO để navigate.</p>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 1 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c1">
+<h2>🌲 Chặng 1: Sống Sót Mặt Đất — Uninformed Search</h2>
+<p><span class="aspect">Không Heuristic</span> <span class="aspect">Queue/Stack</span> <span class="aspect">Cost đồng nhất 1</span></p>
+
+<h3>Map mặc định</h3>
+<div class="map-box">
+<p><strong>MAP1</strong> — Empty 21×21. Toàn bộ interior là ô trống (0), border là tường (1). Start (1,1), Goal (19,19).</p>
+<p>Một số map phụ cho demo: <strong>MAP2</strong> (Maze pillar), <strong>MAP3</strong> (Random ~22% tường), <strong>MAP4</strong> (Lợi thế BFS), <strong>MAP5</strong> (Lợi thế DFS — đường hầm ziczac), <strong>MAP6</strong> (Lợi thế IDS — không gian rộng). Không có swamp/ice block/monster trong chặng này.</p>
+</div>
+
+<h3>Chi phí di chuyển</h3>
+<p>Mỗi bước = 1. Không có terrain đặc biệt. <code>drawPath</code> (step_fn.ts:134-152) tính cost mặc định 1 cho mọi ô (vì MAP1 không có swamp; khi gặp swamp giá trị 6, drawPath dùng <code>origVal === 6 ? 3 : 1</code>).</p>
+
+<!-- BFS -->
+<div class="algo-card">
+<h3>1. BFS — Breadth-First Search</h3>
+<p class="line-ref"><code>step_fn.ts:156-187</code> và <code>game.ts:337-367</code></p>
+
+<h4>Mã giả (từ App.tsx:1261-1269)</h4>
+<div class="pseudo-box">
+<pre>Khởi tạo Queue = [Start], Visited = {Start}
+Lặp khi Queue không rỗng:
+  curr = Queue.shift()
+  Nếu curr == Goal -> Trả về Đường đi
+  Với mỗi nb thuộc láng giềng(curr):
+    Nếu nb chưa trong Visited:
+      Visited.add(nb)
+      nb.parent = curr
+      Queue.push(nb)</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>Queue FIFO: <code>queue.shift()</code> — lấy phần tử đầu, push vào cuối.</li>
+  <li><strong>Visited</strong>: đánh dấu ngay khi enqueue (<code>visited.add(key)</code>). Đây là <code>Set&lt;string&gt;</code> lưu key dạng <code>"r,c"</code>, không phải Map — BFS không cần g-cost vì cost đồng nhất 1.</li>
+  <li><strong>Parent</strong>: lưu trong <code>parent Map</code>, set khi phát hiện neighbor.</li>
+  <li><strong>Tìm đường ngắn nhất</strong>: BFS duyệt theo tầng, luôn tìm path ngắn nhất (theo số bước).</li>
+  <li><strong>So với mã giả</strong>: khớp. Cả mã giả và code thực tế đều dùng Set. Hành vi visited khi enqueue giống hệt.</li>
+  <li><strong>Grid coloring</strong>: visited tô màu 2 (xanh mờ), frontier tô màu 3 (cyan outline), path tô màu 4 (chấm xanh dương + dashed line).</li>
+</ul>
+</div>
+
+<!-- DFS -->
+<div class="algo-card">
+<h3>2. DFS — Depth-First Search</h3>
+<p class="line-ref"><code>step_fn.ts:189-226</code> và <code>game.ts:371-405</code></p>
+
+<h4>Mã giả (từ App.tsx:1270-1279)</h4>
+<div class="pseudo-box">
+<pre>Khởi tạo Stack = [Start], Visited = {}
+Lặp khi Stack không rỗng:
+  curr = Stack.pop()
+  Nếu curr trong Visited -> Bỏ qua
+  Visited.add(curr)
+  Nếu curr == Goal -> Trả về Đường đi
+  Với mỗi nb thuộc láng giềng(curr):
+    Nếu nb chưa trong Visited:
+      nb.parent = curr
+      Stack.push(nb)</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>Stack LIFO: <code>stack.pop()</code> — lấy phần tử cuối.</li>
+  <li><strong>Visited</strong>: chỉ đánh dấu khi POP — khác BFS. Nếu pop ra ô đã visited → vẫn yield 1 bước với current là ô đó nhưng không làm gì.</li>
+  <li><strong>Neighbor push reverse</strong>: push neighbors theo thứ tự đảo (<code>for (let i = nbs.length-1; i >= 0; i--)</code>) để thứ tự duyệt là left→right, up→down.</li>
+  <li><strong>Không đảm bảo đường ngắn nhất</strong>: DFS lao một hướng đến cùng rồi quay lui.</li>
+  <li><strong>So với mã giả</strong>: mã giả và code khớp nhau. Cả hai đều visited khi pop, push neighbor nếu chưa visited.</li>
+</ul>
+</div>
+
+<!-- IDS -->
+<div class="algo-card">
+<h3>3. IDS — Iterative Deepening Search</h3>
+<p class="line-ref"><code>step_fn.ts:228-285</code> và <code>game.ts:409-458</code></p>
+
+<h4>Mã giả (từ App.tsx:1280-1283)</h4>
+<div class="pseudo-box">
+<pre>Lặp giới hạn độ sâu d = 0, 1, 2...:
+  Thực hiện DFS giới hạn độ sâu d
+  Nếu tìm thấy Goal -> Trả về Đường đi
+  Nếu không còn nút nào bị cắt -> Dừng</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>Vòng lặp ngoài: cơ chế <code>while(stack.length === 0) + depthLimit++</code> (step_fn.ts:240-254). Khi DFS stack cạn depth hiện tại → tăng depthLimit, reset visited/parent/grid, chạy DFS ở depth mới. Không có <code>maxDepth</code> tường minh — dừng khi <code>!cut</code> (không còn node bị cắt = đã duyệt toàn bộ).</li>
+  <li>Mỗi iteration: DFS stack với <code>depth</code> tracking. Node ở depth === depthLimit set <code>cut = true</code>.</li>
+  <li><strong>depthReached Map</strong>: lưu depth nhỏ nhất đến được mỗi ô. Nếu tìm thấy đường đến ô ở depth nhỏ hơn → ghi đè.</li>
+  <li><strong>Grid reset</strong>: mỗi lần tăng depthLimit, reset toàn bộ grid (visited/frontier/path cũ về 0).</li>
+  <li><strong>Frontier filter</strong>: chỉ render node có depth &lt; depthLimit (<code>stack.filter(s => s.depth &lt; depthLimit)</code>).</li>
+  <li><strong>So với mã giả</strong>: khớp. Mã giả nói "DFS giới hạn độ sâu d" — code đúng là DFS với depthLimit. "Không còn nút nào bị cắt" tương ứng <code>if (!cut) break</code>.</li>
+</ul>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 2 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c2">
+<h2>🗺️ Chặng 2: Lối Thoát Hiểm — Informed Search</h2>
+<p><span class="aspect">Priority Queue</span> <span class="aspect">Heuristic Manhattan</span> <span class="aspect">Swamp cost 3</span></p>
+
+<h3>Map mặc định</h3>
+<div class="map-box">
+<p><strong>MAP12</strong> — Đầm Lầy Vũ Trụ (game.ts:210-223). 21×21 với một khối swamp (giá trị 6) ở giữa: hàng 5-15, cột 8-12 (<code>c &lt; 13</code> nên cột 8 đến 12). Có 2 ô tường phụ (4,10) và (16,10) để tăng thử thách. Start (1,1), Goal (19,19).</p>
+<p>Swamp có cost = 3, đường thường = 1. Đây là terrain đặc biệt đầu tiên xuất hiện.</p>
+</div>
+
+<h3>Chi phí di chuyển</h3>
+<p><span class="code-ref">const cost = grid[nb.row][nb.col] === 6 ? 3 : 1</span> (step_fn.ts:318). Swamp (6) tốn 3 năng lượng, ô trống (0) hoặc vỏ chuối (5) tốn 1.</p>
+
+<!-- UCS / Greedy / AStar -->
+<div class="algo-card">
+<h3>4-5-6. UCS / Greedy / AStar</h3>
+<p class="line-ref"><code>step_fn.ts:289-332</code> — chung 1 khối code, chỉ khác biệt ở f-value</p>
+
+<h4>Mã giả</h4>
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+<div class="pseudo-box">
+<strong>UCS</strong>
+<pre>Khởi tạo PQ = [(0, Start)]
+Lặp khi PQ không rỗng:
+  (cost, curr) = PQ.pop_min()
+  Nếu curr trong Visited -> Bỏ qua
+  Visited.add(curr)
+  Nếu curr == Goal -> Trả về
+  Với mỗi nb thuộc láng giềng(curr):
+    c_new = cost + chi_phí(curr, nb)
+    Nếu nb tối ưu hơn:
+      nb.parent = curr
+      PQ.push((c_new, nb))</pre>
+</div>
+<div class="pseudo-box">
+<strong>Greedy</strong>
+<pre>Khởi tạo PQ = [Start] (theo Heuristic)
+Lặp khi PQ không rỗng:
+  curr = PQ.pop_min()
+  Nếu curr trong Visited -> Bỏ qua
+  Visited.add(curr)
+  Nếu curr == Goal -> Trả về
+  Với mỗi nb thuộc láng giềng(curr):
+    Nếu nb chưa trong Visited:
+      nb.parent = curr
+      PQ.push(nb)</pre>
+</div>
+<div class="pseudo-box">
+<strong>AStar</strong>
+<pre>Khởi tạo PQ = [(f(Start), Start)]
+Lặp khi PQ không rỗng:
+  curr = PQ.pop_min()
+  Nếu curr trong Visited -> Bỏ qua
+  Visited.add(curr)
+  Nếu curr == Goal -> Trả về
+  Với mỗi nb thuộc láng giềng(curr):
+    g_new = g(curr) + chi_phí(curr, nb)
+    f_new = g_new + Heuristic(nb, Goal)
+    Nếu nb tối ưu hơn:
+      nb.parent = curr
+      PQ.push((f_new, nb))</pre>
+</div>
+</div>
+
+<h4>Sự khác biệt trong code</h4>
+<p>Cả 3 thuật toán dùng chung visited Map (lưu g-cost) và parent Map. Điểm khác duy nhất là f-value khi push vào PQ:</p>
+<pre>
+// step_fn.ts dòng 324
+f: isUCS  ? newG           // path cost thuần túy
+   : isAStar ? newG + hVal // path cost + heuristic
+   : hVal                  // Greedy: heuristic thuần túy
+</pre>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Priority Queue</strong>: dùng array + sort mỗi bước (<code>pq.sort((a,b) => a.f - b.f); pq.shift()</code>). O(n log n) mỗi bước.</li>
+  <li><strong>Heuristic</strong>: Manhattan distance: <code>Math.abs(row - goalRow) + Math.abs(col - goalCol)</code>.</li>
+  <li><strong>Re-expand</strong>: cho phép nếu tìm thấy g-cost tốt hơn: <code>!visited.has(k) || newG &lt; visited.get(k)!</code>.</li>
+  <li><strong>🟡 So với mã giả UCS</strong>: mã giả nói "Nếu curr trong Visited -> Bỏ qua" nhưng code thực tế KHÔNG bỏ qua — nó vẫn tiếp tục vì visited chưa được set khi pop. Visited chỉ được set gián tiếp qua check g-cost. Điểm khác biệt nhỏ.</li>
+  <li><strong>🟡 So với mã giả Greedy</strong>: mã giả nói "PQ.push(nb)" không giải thích f-value. Code thực tế dùng <code>visited</code> là Map lưu g-cost, không phải heuristic — nên có thể re-expand dù f không đổi.</li>
+  <li><strong>drawPath</strong>: step_fn.ts:134-152 — reconstruct path từ parent Map. Đếm cost: <code>pathCost += origVal === 6 ? 3 : 1</code>. Trả về path cost, UI hiển thị "NĂNG LƯỢNG TIÊU THỤ".</li>
+  <li><strong>Frontier coloring skip</strong> (dòng 307-309): không tô frontier/visited lên ô swamp(6) hay monster(7) — preserve terrain visualization.</li>
+</ul>
+
+<h4>Test đối chiếu</h4>
+<p><span class="code-ref">game.test.ts:411-441</span>: Grid 2×4, start (0,0), goal (0,3). Hàng 0 có swamp ở (0,1),(0,2) cost = 3×2 = 6. Hàng 1 clear cost = 5. UCS và AStar chọn hàng 1 (vòng).</p>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 3 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c3">
+<h2>🏹 Chặng 3: Cuộc Truy Đuổi — Local Search</h2>
+<p><span class="aspect">Scent Function</span> <span class="aspect">Fake Goals</span> <span class="aspect">Không visited</span></p>
+
+<h3>Map mặc định</h3>
+<div class="map-box">
+<p><strong>MAP1</strong> — Empty 21×21 (giống Chặng 1). Start (1,1), Goal (19,19). Không có terrain đặc biệt.</p>
+</div>
+
+<h3>Hàm Scent (step_fn.ts:19-29)</h3>
+<pre>
+const getScent = (c: Cell, goal: Cell, fakes: Cell[]): number => {
+  const distGoal = Math.abs(c.row - goal.row) + Math.abs(c.col - goal.col);
+  let maxScent = Math.max(0, 100 - distGoal);           // Goal thật: base 100
+  for (const fake of fakes) {
+    const distFake = Math.abs(c.row - fake.row) + Math.abs(c.col - fake.col);
+    const fakeScent = Math.max(0, 108 - distFake * 1.5); // Fake goal: base 108, decay chậm hơn
+    maxScent = Math.max(maxScent, fakeScent);
+  }
+  return maxScent;
+};
+</pre>
+<p><strong>Fake goals</strong> cố định: (5,15) và (15,5). Scent của fake goal mạnh hơn goal thật (108 vs 100) và decay chậm hơn (×1.5 vs ×1). Tạo local maxima traps.</p>
+<p>Agents trả về: fake goals dạng <code>'x'</code> (thịt thối — vẽ bằng drawRottenMeat), beam states dạng <code>'highlight'</code>.</p>
+
+<h3>Chi phí di chuyển</h3>
+<p>Local Search không dùng path cost. Di chuyển dựa trên scent value, không phải cost.</p>
+
+<!-- Hill Climbing -->
+<div class="algo-card">
+<h3>7. Hill Climbing</h3>
+<p class="line-ref"><code>step_fn.ts:341-388</code></p>
+
+<h4>Mã giả (từ App.tsx:1317-1321)</h4>
+<div class="pseudo-box">
+<pre>curr = Start
+Lặp:
+  nb = lân cận có Heuristic cao nhất của curr
+  Nếu Heuristic(nb) <= Heuristic(curr) -> Dừng
+  curr = nb</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>1 state duy nhất</strong>: <code>let curr = start</code>.</li>
+  <li>Mỗi step: tính scent(curr), duyệt neighbors, tìm neighbor có scent cao nhất.</li>
+  <li>Nếu neighbor tốt nhất > scent(curr) → di chuyển. Nếu không → <code>stuck = true</code>, done.</li>
+  <li>Không có visited, không frontier, không quay lui.</li>
+  <li><strong>So với mã giả</strong>: khớp. "Heuristic" trong mã giả tương ứng scent function. "Lân cận có Heuristic cao nhất" — code đúng là duyệt tất cả neighbors, chọn max scent.</li>
+  <li><strong>visited return</strong>: 3 trường hợp — stuck → 0, đang chạy → steps, found → 1.</li>
+</ul>
+</div>
+
+<!-- Local Beam -->
+<div class="algo-card">
+<h3>8. Local Beam Search</h3>
+<p class="line-ref"><code>step_fn.ts:390-461</code></p>
+
+<h4>Mã giả (từ App.tsx:1322-1327)</h4>
+<div class="pseudo-box">
+<pre>Khởi tạo chùm tia K trạng thái gần Start
+Lặp:
+  Tạo tất cả kế tiếp từ chùm tia K
+  Đánh giá Heuristic tất cả kế tiếp này
+  Chọn K trạng thái tốt nhất làm chùm tia mới
+  Nếu tìm thấy Goal -> Trả về Đường đi</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>K = 3</strong> (hằng số <code>kBeam = 3</code>, dòng 404).</li>
+  <li>Mỗi step: tất cả current states → tạo neighbors → gom vào <code>allNbs</code> với scent.</li>
+  <li><strong>Dedup trong step</strong>: <code>visitedInStep = new Set&lt;string&gt;()</code> — ngăn duplicate trong cùng 1 step. Tuy nhiên, không có visited toàn cục → có thể quay lại ô cũ ở step khác.</li>
+  <li>Sort allNbs theo scent giảm dần, chọn top 3 → beam mới.</li>
+  <li><strong>So với mã giả</strong>: khớp. "Tạo tất cả kế tiếp" — code generate all neighbors. "Đánh giá Heuristic" — code tính scent. "Chọn K tốt nhất" — code sort + slice(0, kBeam).</li>
+</ul>
+</div>
+
+<!-- Simulated Annealing -->
+<div class="algo-card">
+<h3>9. Simulated Annealing</h3>
+<p class="line-ref"><code>step_fn.ts:463-512</code></p>
+
+<h4>Mã giả (từ App.tsx:1328-1334)</h4>
+<div class="pseudo-box">
+<pre>curr = Start, Nhiệt độ T = T_max
+Lặp khi T > T_min:
+  nb = lân cận ngẫu nhiên của curr
+  dE = Heuristic(nb) - Heuristic(curr)
+  Nếu dE > 0 -> curr = nb
+  Nếu không -> curr = nb với xác suất e^(dE/T)
+  T = T * rate_cool</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Temperature</strong>: bắt đầu 100.0, cooling rate 0.95.</li>
+  <li><strong>Stop</strong>: khi <code>nbs.length === 0 || temp &lt; 0.1</code>.</li>
+  <li><strong>Neighbor selection</strong>: ngẫu nhiên — <code>nbs[Math.floor(Math.random() * nbs.length)]</code>.</li>
+  <li><strong>Acceptance</strong>: nếu dE > 0 thì accept. Nếu dE ≤ 0, accept với xác suất <code>Math.exp(dE / temp)</code>.</li>
+  <li><strong>Cooling</strong>: <code>temp *= coolingRate</code> mỗi step, dù có accept hay không.</li>
+  <li><strong>So với mã giả</strong>: khớp. "lân cận ngẫu nhiên" — code chọn ngẫu nhiên. "xác suất e^(dE/T)" — code dùng <code>Math.random() &lt; Math.exp(dE / temp)</code>. "T = T * rate_cool" — code đúng <code>temp *= coolingRate</code>.</li>
+  <li>Non-deterministic: phụ thuộc Math.random() cho cả neighbor selection lẫn acceptance.</li>
+</ul>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 4 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c4">
+<h2>🌫️ Chặng 4: Vùng Mất Tín Hiệu — Uncertainty</h2>
+<p><span class="aspect">Belief State</span> <span class="aspect">Fog of War</span> <span class="aspect">Non-deterministic Search</span></p>
+
+<!-- Sensorless -->
+<div class="algo-card">
+<h3>10. Sensorless Search</h3>
+<p class="line-ref"><code>step_fn.ts:516-594</code></p>
+
+<h4>Map mặc định</h4>
+<div class="map-box">
+<p><strong>MAP7</strong> (game.ts:130-136). 21×21, toàn bộ ô trống, thêm 2 tường ngang: hàng 5 (cột 5-14) và hàng 15 (cột 5-14). Start (1,1), Goal (19,19).</p>
+<p>Tường ngang tạo barriers để nhân vật "bump" vào — giúp giảm belief state khi đi vào tường.</p>
+</div>
+
+<h4>Mã giả (từ App.tsx:1335-1338)</h4>
+<div class="pseudo-box">
+<pre>Khởi tạo Tập niềm tin = Mọi ô trống
+Lặp theo chuỗi hành động cố định:
+  Di chuyển tập niềm tin theo hướng
+  Nếu Tập niềm tin chỉ còn 1 ô -> Hoàn thành</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Belief state</strong>: khởi tạo vùng 7×7 quanh start, loại bỏ tường (<code>grid[r][c] !== 1</code>). Với start (1,1), vùng 5×5 hiệu dụng ≈ 16 ô (sau loại border wall).</li>
+  <li><strong>Action sequence cố định</strong>: <code>[[0,1],[0,1],[1,0],[1,0],[0,-1],[0,-1],[-1,0],[-1,0]]</code> (phải-phải-xuống-xuống-trái-trái-lên-lên) — lặp vô hạn qua <code>actIdx % 8</code>.</li>
+  <li><strong>Belief update</strong>: mỗi belief → move theo action. Nếu blocked (tường) → giữ nguyên. Dùng Map để dedup.</li>
+  <li><strong>Actual position</strong>: vị trí thật di chuyển song song với belief (deterministic, không random).</li>
+  <li><strong>Goal check</strong>: kiểm tra 2 lần — trước move (dòng 543) và sau move (dòng 576).</li>
+  <li><strong>So với mã giả</strong>: mã giả nói "Mọi ô trống" — code thực tế chỉ khởi tạo trong bán kính 3 từ start, không phải toàn bản đồ. "Chuỗi hành động cố định" — khớp. "Tập niềm tin chỉ còn 1 ô" — khớp.</li>
+</ul>
+</div>
+
+<!-- Online Search -->
+<div class="algo-card">
+<h3>11. Online Search (Fog of War)</h3>
+<p class="line-ref"><code>step_fn.ts:596-694</code></p>
+
+<h4>Map mặc định</h4>
+<div class="map-box">
+<p><strong>MAP8</strong> (game.ts:139-154). 21×21 dạng maze chữ thập: hành lang dọc ở cột 10, hành lang ngang ở hàng 10. Có 2 dead ends: (2,8)-(2,9) và (18,11)-(18,12). Start room ở góc (1,1)-(2,2). Goal room ở (19,19)-(18,18).</p>
+<p><strong>Fog of War</strong>: chỉ hiển thị vùng đã khám phá. Ô chưa khám phá bị tô đen + đường chéo.</p>
+</div>
+
+<h4>Mã giả (từ App.tsx:1339-1343)</h4>
+<div class="pseudo-box">
+<pre>Mở sương mù tại Start, curr = Start
+Lặp khi chưa tới Goal:
+  Mở sương mù xung quanh curr
+  Di chuyển tới ô chưa khám phá tốt nhất
+  Nếu bị chặn -> Quay lui (Backtrack) thực tế</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Fog state</strong>: <code>fogState = new Set&lt;string&gt;()</code>. Mỗi bước mở radius=2 (5×5 xung quanh).</li>
+  <li><strong>Local planning</strong>: gọi BFS trên vùng đã mở sương (<code>getKnownPath()</code>). Ô chưa khám phá được coi là walkable.</li>
+  <li><strong>Exploration</strong>: nếu không tìm thấy path → chọn neighbor đầu tiên chưa khám phá (<code>neighbors(curr).filter(n => !fogState.has(key))</code>).</li>
+  <li><strong>🟡 So với mã giả</strong>: mã giả nói "Quay lui (Backtrack) thực tế" — code KHÔNG có backtrack. Nếu vào dead-end, không còn ô chưa khám phá → <code>done = true</code> luôn, không quay lui.</li>
+  <li><strong>Thông tin không đầy đủ</strong>: không biết bản đồ trước, phải khám phá dần.</li>
+</ul>
+</div>
+
+<!-- AndOrSearch -->
+<div class="algo-card">
+<h3>12. AND-OR Search</h3>
+<p class="line-ref"><code>step_fn.ts:697-787</code></p>
+
+<h4>Map mặc định</h4>
+<div class="map-box">
+<p><strong>MAP9</strong> (game.ts:157-169). 21×21, toàn bộ ô trống, thêm 2 tường ngang ở hàng 6 và hàng 14 (cột 4-16). Start (1,1), Goal (19,19).</p>
+<p>Môi trường bất định hoàn toàn: mọi hành động đều có thể ngẫu nhiên đưa Agent tới bất kỳ ô lân cận hợp lệ nào.</p>
+</div>
+
+<h4>Mã giả (từ App.tsx)</h4>
+<div class="pseudo-box">
+<pre>Tìm kế hoạch dự phòng (Contingency Plan)
+OR_Search(state, goal, path):
+  Nếu state == goal ➔ Trả về Kế hoạch rỗng
+  Nếu state đã nằm trong path ➔ Trị là CYCLE (Success/Safe)
+  outcomes = TẤT CẢ ô lân cận hợp lệ (lên đến 4 hướng)
+  kế_hoạch_AND = AND_Search(outcomes, goal, path ∪ {state})
+  Nếu kế_hoạch_AND != Thất bại ➔ Trả về kế_hoạch_AND
+
+AND_Search(states, goal, path):
+  Với mỗi state_x trong states:
+    kế_hoạch_x = OR_Search(state_x, goal, path)
+    Nếu kế_hoạch_x == Thất bại ➔ Trả về Thất bại</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Solver</strong>: Chạy đệ quy OR_Search và AND_Search từ Start đến Goal để tìm kế hoạch dự phòng cho mọi nhánh random.</li>
+  <li><strong>Shortest Path Display</strong>: Sau khi solver chứng minh có kế hoạch an toàn, dùng BFS tìm đường đi ngắn nhất từ Start đến Goal để hiển thị di chuyển trên UI.</li>
+  <li><strong>Actual position</strong>: Di chuyển dọc theo đường đi ngắn nhất BFS đến Goal.</li>
+  <li><strong>Goal check</strong>: Khi Agent đến Goal thành công.</li>
+</ul>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 5 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c5">
+<h2>⛓️ Chặng 5: Ràng Buộc Sinh Tồn — Constraint Satisfaction</h2>
+<p><span class="aspect">Path length K</span> <span class="aspect">Monster Vision</span> <span class="aspect">Patrol Monsters</span></p>
+
+<h3>Map mặc định</h3>
+<div class="map-box">
+<p><strong>MAP10</strong> (game.ts:172-185). 21×21, mở toàn bộ interior, thêm hàng rào ngang răng cưa: mỗi 4 hàng (3,7,11,15) có tường ngang cột 3-14, và hàng ngay sau đó (5,9,13,17) có tường cột 6-17. Start (1,1), Goal (19,19).</p>
+</div>
+
+<h3>Cơ chế Monster</h3>
+<ul>
+  <li><strong>4 patrol monsters</strong> (step_fn.ts:39-81): di chuyển qua lại trên đường thẳng.
+    <ul>
+      <li>M1: row=5, col patrol 2→18→2 (ngang)</li>
+      <li>M2: row=15, col patrol 2→18→2 (ngang, ngược chiều M1)</li>
+      <li>M3: col=5, row patrol 2→18→2 (dọc)</li>
+      <li>M4: col=15, row patrol 2→18→2 (dọc, ngược chiều M3)</li>
+    </ul>
+  </li>
+  <li><strong>Cyclic patrol</strong>: <code>posInCycle = time % (range * 2)</code>. Range = 16 (từ 2 đến 18). Cycle = 32 steps.</li>
+  <li><strong>Line-of-sight</strong> (step_fn.ts:83-114): nhìn theo hướng di chuyển (dr/dc) đến khi gặp tường (1).</li>
+  <li><strong>Static monsters</strong> (giá trị 7): user vẽ thêm. 8 ô xung quanh cũng là vùng nguy hiểm.</li>
+  <li><strong>K</strong> = shortest path length (BFS từ start đến goal) hoặc 35 nếu unreachable.</li>
+</ul>
+
+<!-- Backtracking -->
+<div class="algo-card">
+<h3>13. Backtracking Search</h3>
+<p class="line-ref"><code>step_fn.ts:791-934</code></p>
+
+<h4>Mã giả (từ App.tsx:1355-1363)</h4>
+<div class="pseudo-box">
+<pre>BACKTRACK(gán_phần_thế):
+  Nếu gán đầy đủ -> Trả về kết quả
+  var = CHỌN-BIẾN-CHƯA-GÁN(CSP)
+  Với mỗi value thuộc MIỀN-GIÁ-TRỊ(var):
+    Nếu nhất quán với ràng buộc:
+      Thêm {var = value} vào gán
+      res = BACKTRACK(gán)
+      Nếu res != thất bại -> Trả về res
+      Xóa {var = value} khỏi gán</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Assignment array</strong>: độ dài K, assignment[0] = start.</li>
+  <li><strong>Candidates stack</strong>: mỗi varIdx có 1 stack riêng chứa các ô khả thi.</li>
+  <li><strong>Forward checking</strong>: trước khi gán, pre-filter neighbors:
+    <ul>
+      <li>Không phải tường(1) hoặc quái vật(7)</li>
+      <li>Không bị monster vision chiếu vào</li>
+      <li>Chưa được gán trước đó (no-repeat constraint)</li>
+    </ul>
+  </li>
+  <li><strong>Candidate sort</strong>: Manhattan distance đến goal — gần nhất trước (sort reverse, pop từ cuối).</li>
+  <li><strong>Step function</strong>: mỗi lần gọi gán 1 biến. Backtrack khi hết candidate.</li>
+  <li><strong>Monster tracking</strong>: <code>getMonstersAtTime(steps, grid)</code> — dùng global steps làm time.</li>
+  <li><strong>So với mã giả</strong>: mã giả là backtracking tổng quát. Code thực tế cài forward checking + heuristic sort. "CHỌN-BIẾN-CHƯA-GÁN" — code gán tuần tự varIdx từ 0→K, không có MRV heuristic. "MIỀN-GIÁ-TRỊ" — code pre-filter neighbors bằng ràng buộc.</li>
+</ul>
+</div>
+
+<!-- AC3 -->
+<div class="algo-card">
+<h3>14. AC-3 (Arc Consistency 3)</h3>
+<p class="line-ref"><code>step_fn.ts:936-1159</code></p>
+
+<h4>Mã giả (từ App.tsx:1349-1354)</h4>
+<div class="pseudo-box">
+<pre>Khởi tạo Queue = Mọi cung ràng buộc (Xi, Xj)
+Lặp khi Queue không rỗng:
+  (Xi, Xj) = Queue.pop()
+  Nếu REMOVE-INCONSISTENT-VALUES(Xi, Xj):
+    Nếu miền giá trị của Xi rỗng -> Thất bại
+    Thêm lại các cung kề của Xi vào Queue</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Domains</strong>: mảng Set&lt;string&gt;[] độ dài K. domain[0]=start, domain[K-1]=goal. Các domain khác = mọi ô không phải tường/quái vật/threat.</li>
+  <li><strong>Phase 1 — AC-3 Propagation</strong> (tối đa 150 steps): alternating forward/backward passes.
+    <ul>
+      <li>Pass chẵn (forward): i từ 0 đến K-2 — nếu ô trong domain[i] không có neighbor trong domain[i+1] → xóa.</li>
+      <li>Pass lẻ (backward): i từ K-1 đến 1 — nếu ô trong domain[i] không có neighbor trong domain[i-1] → xóa.</li>
+    </ul>
+  </li>
+  <li><strong>Phase 2 — DFS</strong>: stack DFS trên domains đã thu gọn, sort neighbor theo Manhattan distance.</li>
+  <li><strong>So với mã giả</strong>: mã giả là AC-3 kinh điển (queue-based). Code thực tế dùng alternating pass (forward/backward) thay vì queue, nhưng bản chất giống: remove-inconsistent-values và lặp đến khi ổn định hoặc rỗng.</li>
+</ul>
+</div>
+
+<!-- MinConflicts -->
+<div class="algo-card">
+<h3>15. Min-Conflicts</h3>
+<p class="line-ref"><code>step_fn.ts:1162-1345</code></p>
+
+<h4>Mã giả (từ App.tsx:1364-1369)</h4>
+<div class="pseudo-box">
+<pre>Cấu hình ban đầu = Điểm nối Start-Goal
+Lặp tối đa N lần:
+  Nếu cấu hình thỏa mãn ràng buộc -> Trả về
+  var = Biến bị xung đột (Quái vật nhìn thấy)
+  val = Giá trị làm giảm xung đột nhất
+  Gán var = val</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li><strong>Khởi tạo path</strong>: chạy BFS tìm path từ start đến goal. Nếu có → K = S (BFS path length), interpolation cho ra chính xác BFS path. Nếu không → K=35, straight-line interpolation.</li>
+  <li><strong>Conflict scoring</strong> (mỗi internal variable):
+    <ul>
+      <li>Tường (1) → +10</li>
+      <li>Monster (7) → +10</li>
+      <li>Monster vision → +8</li>
+      <li>Không kề với ô trước → +5</li>
+      <li>Không kề với ô sau → +5</li>
+    </ul>
+  </li>
+  <li><strong>Iterative repair</strong>: random conflicted variable → thử candidate trong bán kính 3 → chọn cell giảm conflict nhất.</li>
+  <li><strong>Stop</strong>: totalConflicts=0 (found) hoặc attempts > 300 (failure).</li>
+  <li><strong>So với mã giả</strong>: khớp. "Cấu hình ban đầu" — code dùng BFS path. "Biến bị xung đột" — code random pick từ conflictedIndices. "Giá trị làm giảm xung đột nhất" — code thử tất cả candidate trong 7×7 window, chọn min conflict.</li>
+</ul>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- CHẶNG 6 -->
+<!-- ============================================================ -->
+<div class="chapter" id="c6">
+<h2>⚔️ Chặng 6: Đối Kháng Trực Diện — Adversarial Search</h2>
+<p><span class="aspect">2 Player: Astro vs Monster</span> <span class="aspect">Depth=3</span> <span class="aspect">Tree riêng</span></p>
+
+<h3>Map mặc định</h3>
+<div class="map-box">
+<p><strong>MAP11</strong> (game.ts:188-207). 21×21 dạng maze đối xứng. Tường dạng lưới: hàng 4,8,12,16 (chừa lỗ ở cột 10) và cột 4,8,12,16 (chừa lỗ ở hàng 10). Start (1,1), Goal (19,19). Monster tĩnh (7) được đặt trên grid — nếu không tìm thấy, mặc định ở (18,10).</p>
+</div>
+
+<h3>Cấu trúc chung (step_fn.ts:1349-1617)</h3>
+<ul>
+  <li><strong>Monster position</strong>: tìm ô value 7 trên grid. Nếu không có → (18,10).</li>
+  <li><strong>Astro position</strong>: start.</li>
+  <li><strong>Turn order</strong>: Monster move trước (dùng astroPos cũ) → Astro move sau (dùng monsterPos mới).</li>
+  <li><strong>Check bắt</strong>: 2 lần — ngay sau monster move (với astroPos cũ) và sau astro move (với astroPos mới).</li>
+  <li><strong>Terminal evaluation</strong>: 
+    <ul>
+      <li>Monster bắt Astro: +1000 - (4-depth) cho monster.</li>
+      <li>Astro đến goal: -1000 + (4-depth) cho monster.</li>
+      <li>Depth=0: evalMonster / evalAstro.</li>
+    </ul>
+  </li>
+  <li><strong>evalMonster</strong>: <code>-(Manhattan distance monster→astro)</code> — monster muốn gần.</li>
+  <li><strong>evalAstro</strong>: <code>2*Manhattan(astro→monster) - Manhattan(astro→goal)</code> — astro muốn xa monster + gần goal.</li>
+</ul>
+
+<!-- Minimax -->
+<div class="algo-card">
+<h3>16. Minimax</h3>
+<p class="line-ref"><code>step_fn.ts:1379-1401</code> (monster) + <code>1456-1478</code> (astro)</p>
+
+<h4>Mã giả (từ App.tsx:1370-1378)</h4>
+<div class="pseudo-box">
+<pre>MAX-VALUE(state): // Lượt Quái vật
+  Nếu game_over -> Trả về Utility
+  v = -vô_cực
+  Với mỗi action -> v = max(v, MIN-VALUE(result))
+  Trả về v
+MIN-VALUE(state): // Lượt Astro tối ưu
+  v = +vô_cực
+  Với mỗi action -> v = min(v, MAX-VALUE(result))
+  Trả về v</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>Hai search tree riêng: <code>minimaxMonster</code> (góc nhìn monster) và <code>minimaxAstro</code> (góc nhìn astro).</li>
+  <li><strong>minimaxMonster</strong>: MAX=monster, MIN=astro. Monster maximize, astro minimize.</li>
+  <li><strong>minimaxAstro</strong>: MAX=astro, MIN=monster. Ngược lại.</li>
+  <li>Depth=3, không có move ordering.</li>
+  <li>Nếu không có neighbor → stay tại chỗ.</li>
+  <li><strong>So với mã giả</strong>: khớp. "MAX-VALUE" — code chọn max. "MIN-VALUE" — code chọn min. Alternating đúng.</li>
+</ul>
+</div>
+
+<!-- AlphaBeta -->
+<div class="algo-card">
+<h3>17. Alpha-Beta Pruning</h3>
+<p class="line-ref"><code>step_fn.ts:1403-1429</code> (monster) + <code>1480-1506</code> (astro)</p>
+
+<h4>Mã giả (từ App.tsx:1379-1385)</h4>
+<div class="pseudo-box">
+<pre>MAX-VALUE(state, alpha, beta):
+  v = -vô_cực
+  Với mỗi action:
+    v = max(v, MIN-VALUE(result, alpha, beta))
+    Nếu v >= beta -> Trả về v // Cắt tỉa Beta
+    alpha = max(alpha, v)
+  Trả về v</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>Giống Minimax nhưng thêm alpha (best MAX path) và beta (best MIN path).</li>
+  <li><strong>Cắt tỉa</strong>: <code>if (beta &lt;= alpha) break;</code> — khi alpha ≥ beta, không cần duyệt thêm.</li>
+  <li><strong>Không move ordering</strong>: duyệt neighbors theo thứ tự tự nhiên — hiệu quả cắt tỉa không tối ưu.</li>
+  <li>Kết quả giống hệt Minimax (thuật toán tối ưu tương đương).</li>
+  <li><strong>So với mã giả</strong>: khớp. MAX layer update alpha + check beta≤alpha break. MIN layer update beta + check beta≤alpha break.</li>
+</ul>
+</div>
+
+<!-- Expectimax -->
+<div class="algo-card">
+<h3>18. Expectimax</h3>
+<p class="line-ref"><code>step_fn.ts:1431-1453</code> (monster) + <code>1508-1530</code> (astro)</p>
+
+<h4>Mã giả (từ App.tsx:1386-1394)</h4>
+<div class="pseudo-box">
+<pre>MAX-VALUE(state): // Lượt Quái vật
+  v = -vô_cực
+  Với mỗi action: v = max(v, CHANCE-VALUE(result))
+  Trả về v
+CHANCE-VALUE(state): // Astro đi ngẫu nhiên
+  v = 0
+  Với mỗi action: v = v + P(action) * MAX-VALUE(result)</pre>
+</div>
+
+<h4>Hành vi thực tế</h4>
+<ul>
+  <li>MAX nodes: giống Minimax — chọn move tốt nhất.</li>
+  <li><strong>Chance nodes</strong>: thay vì MIN, tính <strong>trung bình cộng</strong> của tất cả nhánh: <code>return sum / candidates.length</code>.</li>
+  <li>P(action) = 1/n (uniform distribution).</li>
+  <li>Monster's view: monster=MAX, astro=chance (average).</li>
+  <li>Astro's view: astro=MAX, monster=chance (average).</li>
+  <li><strong>So với mã giả</strong>: khớp. CHANCE-VALUE trong mã giả nói "v = v + P(action) * MAX-VALUE(result)" — code thực tế tính <code>sum / candidates.length</code> tương đương với uniform probability.</li>
+</ul>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- GRID VALUES -->
+<!-- ============================================================ -->
+<div class="chapter" id="grid">
+<h2>🎨 Giá Trị Grid & Hiển Thị</h2>
+<table>
+<tr><th>Giá trị</th><th>Ý nghĩa</th><th>Màu sắc UI</th><th>Xuất hiện ở</th></tr>
+<tr><td>0</td><td>Ô trống, đi được</td><td>Nền trong suốt</td><td>Mọi chặng</td></tr>
+<tr><td>1</td><td>Vật cản / Cây rậm</td><td>Xanh lá #064e3b + chấm #047857</td><td>Mọi chặng</td></tr>
+<tr><td>2</td><td>Visited (đã duyệt)</td><td>Xanh mờ rgba(52,211,153,0.13)</td><td>Chặng 1-2</td></tr>
+<tr><td>3</td><td>Frontier (đang xét)</td><td>Viền cyan #38bdf8</td><td>Chặng 1-2</td></tr>
+<tr><td>4</td><td>Path (đường đi)</td><td>Chấm #38bdf8 + dashed line</td><td>Chặng 1-6</td></tr>
+<tr><td>5</td><td>Banana Peel (vỏ chuối)</td><td>Vàng #fef08a + nâu #ca8a04</td><td>Chặng 4</td></tr>
+<tr><td>6</td><td>Swamp (đầm lầy)</td><td>Nâu #78350f + đường kẻ</td><td>Chặng 2</td></tr>
+<tr><td>7</td><td>Monster (quái vật tĩnh)</td><td>Hình khủng xanh #15803d</td><td>Chặng 5,6</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<!-- ALL MAPS -->
+<!-- ============================================================ -->
+<div class="chapter" id="maps">
+<h2>🗺️ Tất Cả Bản Đồ</h2>
+<table>
+<tr><th>Map</th><th>Đặc điểm</th><th>Dùng cho</th><th>Start</th><th>Goal</th></tr>
+<tr><td><strong>MAP1</strong></td><td>Empty 21×21: toàn bộ interior là 0, chỉ viền tường</td><td>Default, Chặng 1, Chặng 3</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP2</strong></td><td>Maze: cột ở ô (lẻ,lẻ), tạo thành lưới pillar</td><td>Chặng 1 (phụ)</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP3</strong></td><td>Random ~22% tường, seed=42, có path guarantee</td><td>Chặng 1 (phụ)</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP4</strong></td><td>Lợi thế BFS: đích gần start, nhiều đường hầm lừa DFS</td><td>Chặng 1 (phụ)</td><td>(1,1)</td><td>(5,4)</td></tr>
+<tr><td><strong>MAP5</strong></td><td>Lợi thế DFS: đường ziczac dài một chiều, đích ở cuối</td><td>Chặng 1 (phụ)</td><td>(1,1)</td><td>(17,19)</td></tr>
+<tr><td><strong>MAP6</strong></td><td>Lợi thế IDS: không gian mở khổng lồ, 4 cột nhỏ</td><td>Chặng 1 (phụ)</td><td>(10,10)</td><td>(18,18)</td></tr>
+<tr><td><strong>MAP7</strong></td><td>Sensorless: tường ngang hàng 5 & 15 (cột 5-14) để bump</td><td>Chặng 4 Sensorless</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP8</strong></td><td>Online: maze chữ thập, 2 dead ends, start/goal room</td><td>Chặng 4 Online</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP9</strong></td><td>AND-OR: 2 tường ngang hàng 6 & 14 (cột 4-16)</td><td>Chặng 4 AndOr</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP10</strong></td><td>CSP: hàng rào ngang răng cưa, mỗi 4 hàng</td><td>Chặng 5 CSP</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP11</strong></td><td>Adversarial: lưới maze đối xứng, lỗ ở cột/hàng 10</td><td>Chặng 6 Adversarial</td><td>(1,1)</td><td>(19,19)</td></tr>
+<tr><td><strong>MAP12</strong></td><td>Swamp: khối 6 ở giữa (hàng 5-15, cột 8-12) + 2 tường phụ</td><td>Chặng 2 Swamp</td><td>(1,1)</td><td>(19,19)</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<!-- BẢNG ĐẶC TÍNH -->
+<!-- ============================================================ -->
+<div class="chapter">
+<h2>📊 Bảng Đặc Tính Tổng Hợp</h2>
+
+<table>
+<tr><th>Chặng</th><th>Đặc điểm môi trường</th><th>Fog?</th><th>Cost</th><th>Random?</th></tr>
+<tr><td>1. Uninformed</td><td>Bản đồ thường, không terrain đặc biệt</td><td>Không</td><td>Mỗi bước = 1</td><td>Không</td></tr>
+<tr><td>2. Informed</td><td>Đầm lầy (6) tốn 3 năng lượng</td><td>Không</td><td>Swamp=3, thường=1</td><td>Không</td></tr>
+<tr><td>3. Local Search</td><td>Fake goals tạo bẫy local maxima</td><td>Không</td><td>Không dùng cost</td><td>SA: random neighbor</td></tr>
+<tr><td>4. Uncertainty</td><td>Belief state / Fog / Môi trường bất định</td><td><strong>Có</strong> (Online)</td><td>Mỗi bước = 1</td><td>AndOr: random 4 hướng</td></tr>
+<tr><td>5. CSP</td><td>4 patrol monsters + monster tĩnh + vision</td><td>Không</td><td>Không dùng cost</td><td>MinConflicts: random var</td></tr>
+<tr><td>6. Adversarial</td><td>2 player đuổi bắt, 2 search tree riêng</td><td>Không</td><td>Không dùng cost</td><td>Expectimax: chance nodes</td></tr>
+</table>
+
+<br>
+<table>
+<tr><th>Thuật toán</th><th>Cơ chế duyệt</th><th>Cấu trúc dữ liệu</th><th>Visited</th><th>MaxMemory</th></tr>
+<tr><td>BFS</td><td>Hàng ngang</td><td>Queue FIFO</td><td>Khi enqueue</td><td>Queue size</td></tr>
+<tr><td>DFS</td><td>Độ sâu</td><td>Stack LIFO</td><td>Khi pop</td><td>Stack size</td></tr>
+<tr><td>IDS</td><td>DFS depth-limited lặp</td><td>Stack + depthLimit + depthReached Map</td><td>Khi pop, ghi đè nếu depth thấp</td><td>Stack size</td></tr>
+<tr><td>UCS</td><td>Ưu tiên path cost</td><td>Array sort O(n log n) + visited Map(g-cost)</td><td>Check khi pop, re-expand nếu g tốt</td><td>PQ size</td></tr>
+<tr><td>Greedy</td><td>Ưu tiên heuristic</td><td>Array sort + visited Map(g-cost)</td><td>Giống UCS</td><td>PQ size</td></tr>
+<tr><td>A*</td><td>Ưu tiên f=g+h</td><td>Array sort + visited Map(g-cost)</td><td>Giống UCS</td><td>PQ size</td></tr>
+<tr><td>Hill Climbing</td><td>Local greedy</td><td>1 state</td><td>Không</td><td>O(1)</td></tr>
+<tr><td>Local Beam</td><td>K states song song</td><td>Beam width 3</td><td>Dedup trong step</td><td>O(beam)</td></tr>
+<tr><td>Sim. Annealing</td><td>Stochastic</td><td>1 state + temperature</td><td>Không</td><td>O(1)</td></tr>
+<tr><td>Sensorless</td><td>Action sequence cố định</td><td>Belief Cell[]</td><td>Belief state</td><td>O(n)</td></tr>
+<tr><td>Online Search</td><td>BFS local + explore</td><td>Fog Set + trail</td><td>Fog state</td><td>O(n)</td></tr>
+<tr><td>AndOrSearch</td><td>Action seq + branching</td><td>Belief Cell[] + slide</td><td>Belief state</td><td>O(n)</td></tr>
+<tr><td>Backtracking</td><td>DFS systematic + forward checking</td><td>Assignment[] + candidatesStack[]</td><td>visitedSet cho assigned</td><td>O(K)</td></tr>
+<tr><td>AC-3</td><td>Arc consistency + DFS</td><td>Domain Set[]</td><td>Domains per variable</td><td>O(K*domain)</td></tr>
+<tr><td>MinConflicts</td><td>Iterative repair</td><td>Path[] + conflict scores</td><td>Không</td><td>O(K)</td></tr>
+<tr><td>Minimax</td><td>Game tree depth=3</td><td>Recursive</td><td>Không</td><td>O(b^d)</td></tr>
+<tr><td>Alpha-Beta</td><td>Game tree + prune</td><td>Recursive + alpha/beta</td><td>Không</td><td>O(b^(d/2))</td></tr>
+<tr><td>Expectimax</td><td>Game tree + chance</td><td>Recursive + average</td><td>Không</td><td>O(b^d)</td></tr>
+</table>
+</div>
+
+</body>
+</html>
